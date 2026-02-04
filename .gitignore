@@ -1,0 +1,12 @@
+# Composer
+vendor/
+composer.lock   # Optional: commit if you want reproducible installs
+
+# Environment
+.env
+
+# IDE / OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

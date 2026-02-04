@@ -1,0 +1,19 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Base path - match your folder case exactly
+    RewriteBase /
+
+    # Prevent loop: do NOTHING if already requesting index.php
+    RewriteRule ^index\.php$ - [L]
+
+    # Optional: Redirect / to /index.php if needed (but usually not)
+    # RewriteRule ^$ index.php [L]
+
+    # Skip existing files/directories (css, js, images, etc.)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+
+    # Rewrite everything else to index.php (with ?url= param for routing)
+    RewriteRule ^(.*)$ index.php?url=$1 [QSA,L]
+</IfModule>
