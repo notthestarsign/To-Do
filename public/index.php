@@ -78,6 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Login successful
                     $_SESSION['user_id']   = $user['id'];
                     $_SESSION['username']  = $user['username'];
+                    $_SESSION['email']     = $email;
                     $_SESSION['success']   = "Welcome back, " . htmlspecialchars($user['username']) . "!";
 
                     // Redirect to dashboard after loading screen (handled in JS)

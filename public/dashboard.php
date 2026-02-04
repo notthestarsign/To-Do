@@ -20,6 +20,7 @@ use App\Core\Database;
 $pdo = Database::getConnection();
 
 $username = $_SESSION['username'] ?? 'User';
+$email = $_SESSION['email'] ?? '';
 $display_name = ucwords(strtolower($username));
 
 // Handle task actions
@@ -91,6 +92,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     }
+
+    elseif ($action === 'clear_all_tasks') {
+    try {
+        $stmt = $pdo->prepare("DELETE FROM tasks WHERE user_id = ?");
+        $stmt->execute([$_SESSION['user_id']]);
+        $task_success = "All tasks cleared successfully!";
+    } catch (PDOException $e) {
+        $task_errors[] = "Failed to clear tasks: " . $e->getMessage();
+    }
+}
 }
 
 // Fetch tasks
@@ -159,8 +170,16 @@ if ($show_urgent_modal) {
             </div>
           </label>
           <ul tabindex="0" class="dropdown-content menu p-2 shadow-xl bg-gray-800 rounded-box w-52 mt-3">
-            <li><a>Profile</a></li>
-            <li><a>Settings</a></li>
+            <li>
+                <button onclick="document.getElementById('profile-modal').showModal()">
+                    Profile
+                </button>
+            </li>
+            <li>
+                <button onclick="document.getElementById('settings-modal').showModal()">
+                    Settings
+                </button>
+                </li>
             <li><a href="/logout.php" class="text-error">Logout</a></li>
           </ul>
         </div>
@@ -427,6 +446,99 @@ if ($show_urgent_modal) {
 
       <button type="button" class="btn btn-outline" onclick="document.getElementById('delete-confirm-modal').close()">Cancel</button>
       <button type="submit" class="btn btn-error">Delete</button>
+    </form>
+  </div>
+</dialog>
+
+<!-- Profile Modal -->
+<dialog id="profile-modal" class="modal">
+  <div class="modal-box bg-gray-900 border border-gray-700 max-w-lg">
+    <form method="dialog">
+      <button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2">✕</button>
+    </form>
+
+    <h3 class="font-bold text-2xl mb-8 text-indigo-300 text-center">Your Profile</h3>
+
+    <!-- Centered Avatar -->
+    <div class="flex justify-center mb-6">
+      <div class="avatar">
+        <div class="w-28 rounded-full ring ring-primary ring-offset-base-100 ring-offset-2">
+          <img src="https://ui-avatars.com/api/?name=<?= urlencode($display_name) ?>&background=6366f1&color=fff" alt="Profile Avatar" />
+        </div>
+      </div>
+    </div>
+
+    <!-- User Info -->
+    <div class="space-y-4 text-center">
+      <div>
+        <p class="text-2xl font-semibold"><?= htmlspecialchars($display_name) ?></p>
+        <p class="text-lg text-gray-400 mt-1">
+          <?= htmlspecialchars($_SESSION['email'] ?? 'no email') ?>
+        </p>
+      </div>
+
+      <div class="text-sm text-gray-500 mt-4">
+        Member since <?= date('F j, Y', strtotime($_SESSION['created_at'] ?? 'now')) ?>
+      </div>
+
+      <!-- Tasks Created (real count) -->
+      <?php
+      // Count total tasks created by user
+      $stmt = $pdo->prepare("SELECT COUNT(*) FROM tasks WHERE user_id = ?");
+      $stmt->execute([$_SESSION['user_id']]);
+      $task_count = $stmt->fetchColumn();
+      ?>
+      <div class="stats shadow bg-gray-800/70 mt-6 w-full max-w-xs mx-auto">
+        <div class="stat place-items-center">
+          <div class="stat-title text-gray-400">Tasks Created</div>
+          <div class="stat-value text-primary text-4xl"><?= $task_count ?></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="modal-action mt-10 flex justify-center gap-4">
+      <button class="btn btn-error btn-outline">Delete Account</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Settings modal -->
+ <!-- Settings Modal -->
+<dialog id="settings-modal" class="modal">
+  <div class="modal-box bg-gray-900 border border-gray-700 max-w-lg">
+    <form method="dialog">
+      <button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2">✕</button>
+    </form>
+    <h3 class="font-bold text-2xl mb-6 text-indigo-300">Settings</h3>
+
+    <div class="space-y-6">
+      <div class="divider my-6">Account Actions</div>
+
+      <div class="flex flex-col gap-4">
+        <button class="btn btn-outline btn-warning" onclick="document.getElementById('clear-tasks-modal').showModal()">
+          Clear All Tasks
+        </button>
+      </div>
+    </div>
+
+    <div class="modal-action mt-8">
+      <button class="btn btn-outline" onclick="document.getElementById('settings-modal').close()">Cancel</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Clear All Tasks Confirmation Modal -->
+<dialog id="clear-tasks-modal" class="modal">
+  <div class="modal-box bg-gray-900 border border-red-700/50 max-w-md">
+    <h3 class="font-bold text-xl mb-4 text-red-400">Clear All Tasks?</h3>
+    <p class="mb-6">This will permanently delete <b>ALL</b> your tasks. This action cannot be undone.</p>
+
+    <form method="POST" class="flex justify-end gap-4">
+      <input type="hidden" name="action" value="clear_all_tasks">
+
+      <button type="button" class="btn btn-outline" onclick="document.getElementById('clear-tasks-modal').close()">Cancel</button>
+      <button type="submit" class="btn btn-error">Yes, Delete All</button>
     </form>
   </div>
 </dialog>
