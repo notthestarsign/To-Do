@@ -5,6 +5,99 @@ require_once __DIR__ . '/../vendor/autoload.php';
 
 $dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/..');
 $dotenv->load();
+
+require_once __DIR__ . '/../src/Core/Database.php';
+
+use App\Core\Database;
+
+session_start();
+
+// Handle form submissions
+$errors = [];
+$success = '';
+$form_type = 'login'; // default to showing login form
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+
+    if ($action === 'register') {
+        $name     = trim($_POST['name'] ?? '');
+        $email    = trim($_POST['email'] ?? '');
+        $password = $_POST['password'] ?? '';
+        $confirm  = $_POST['password_confirm'] ?? '';
+
+        if (empty($name) || empty($email) || empty($password)) {
+            $errors[] = "All fields are required.";
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $errors[] = "Invalid email format.";
+        } elseif ($password !== $confirm) {
+            $errors[] = "Passwords do not match.";
+        } elseif (strlen($password) < 8) {
+            $errors[] = "Password must be at least 8 characters.";
+        } else {
+            try {
+                $pdo = Database::getConnection();
+
+                $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ?");
+                $stmt->execute([$email]);
+                if ($stmt->fetch()) {
+                    $errors[] = "Email already registered.";
+                } else {
+                    $hash = password_hash($password, PASSWORD_DEFAULT);
+
+                    $stmt = $pdo->prepare("
+                        INSERT INTO users (username, email, password_hash, created_at)
+                        VALUES (?, ?, ?, NOW())
+                    ");
+                    $stmt->execute([$name, $email, $hash]);
+
+                    $success = "Account created successfully! You can now log in.";
+                    $form_type = 'login'; // switch back to login form after success
+                }
+            } catch (PDOException $e) {
+                $errors[] = "Database error: " . $e->getMessage();
+            }
+        }
+    }
+
+    elseif ($action === 'login') {
+        $email    = trim($_POST['email'] ?? '');
+        $password = $_POST['password'] ?? '';
+
+        if (empty($email) || empty($password)) {
+            $errors[] = "Email and password are required.";
+        } else {
+            try {
+                $pdo = Database::getConnection();
+
+                $stmt = $pdo->prepare("SELECT id, username, password_hash FROM users WHERE email = ?");
+                $stmt->execute([$email]);
+                $user = $stmt->fetch();
+
+                if ($user && password_verify($password, $user['password_hash'])) {
+                    // Login successful
+                    $_SESSION['user_id']   = $user['id'];
+                    $_SESSION['username']  = $user['username'];
+                    $_SESSION['success']   = "Welcome back, " . htmlspecialchars($user['username']) . "!";
+
+                    // Redirect to dashboard after loading screen (handled in JS)
+                    header("Refresh: 0; url=/dashboard.php");
+                    exit;
+                } else {
+                    $errors[] = "Invalid email or password.";
+                }
+            } catch (PDOException $e) {
+                $errors[] = "Database error: " . $e->getMessage();
+            }
+        }
+    }
+}
+
+// If already logged in, redirect to dashboard
+if (isset($_SESSION['user_id'])) {
+    header("Location: /dashboard.php");
+    exit;
+}
 ?>
 
 <!DOCTYPE html>
@@ -14,7 +107,6 @@ $dotenv->load();
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>ToDo • Modern Task Manager</title>
 
-  <!-- Tailwind + DaisyUI -->
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet" type="text/css" />
 
@@ -34,7 +126,32 @@ $dotenv->load();
 </head>
 <body class="min-h-screen bg-gradient-to-br from-gray-950 via-gray-900 to-black text-gray-100 font-sans antialiased">
 
+  <!-- Full-screen loading overlay -->
+  <div id="loading-overlay" class="fixed inset-0 bg-black/90 flex items-center justify-center z-50 hidden">
+    <div class="text-center">
+      <span class="loading loading-spinner loading-lg text-primary"></span>
+      <p class="mt-6 text-xl font-medium text-gray-200">Signing in securely... Redirecting in 3 seconds</p>
+    </div>
+  </div>
+
   <div class="container mx-auto px-6 py-12 md:py-20">
+
+    <?php if (!empty($errors)): ?>
+      <div class="alert alert-error mb-8 max-w-2xl mx-auto">
+        <ul class="list-disc pl-5">
+          <?php foreach ($errors as $err): ?>
+            <li><?= htmlspecialchars($err) ?></li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+    <?php endif; ?>
+
+    <?php if (isset($_SESSION['success'])): ?>
+      <div class="alert alert-success mb-8 max-w-2xl mx-auto">
+        <?= htmlspecialchars($_SESSION['success']) ?>
+      </div>
+      <?php unset($_SESSION['success']); ?>
+    <?php endif; ?>
 
     <!-- Hero -->
     <div class="text-center mb-16 md:mb-20">
@@ -67,25 +184,21 @@ $dotenv->load();
             <h3 class="text-xl font-bold mb-3">Lightning Fast</h3>
             <p class="text-gray-400 leading-relaxed">Instant sync and zero lag — get things done without waiting.</p>
           </div>
-
           <div class="card bg-gray-800/40 border border-gray-700/50 backdrop-blur-md p-7 rounded-2xl hover:scale-[1.03] transition-all duration-300 shadow-lg hover:shadow-indigo-900/30">
             <div class="text-5xl mb-5">🎨</div>
             <h3 class="text-xl font-bold mb-3">Beautiful & Dark</h3>
             <p class="text-gray-400 leading-relaxed">Modern design built around dark mode — easy on the eyes.</p>
           </div>
-
           <div class="card bg-gray-800/40 border border-gray-700/50 backdrop-blur-md p-7 rounded-2xl hover:scale-[1.03] transition-all duration-300 shadow-lg hover:shadow-indigo-900/30">
             <div class="text-5xl mb-5">🔒</div>
             <h3 class="text-xl font-bold mb-3">Your Data, Your Rules</h3>
             <p class="text-gray-400 leading-relaxed">Private, secure, encrypted — nothing leaves your control.</p>
           </div>
-
           <div class="card bg-gray-800/40 border border-gray-700/50 backdrop-blur-md p-7 rounded-2xl hover:scale-[1.03] transition-all duration-300 shadow-lg hover:shadow-indigo-900/30">
             <div class="text-5xl mb-5">📱</div>
             <h3 class="text-xl font-bold mb-3">Works Everywhere</h3>
             <p class="text-gray-400 leading-relaxed">Fully responsive — phone, tablet, laptop, all perfect.</p>
           </div>
-
           <div class="card bg-gray-800/40 border border-gray-700/50 backdrop-blur-md p-7 rounded-2xl hover:scale-[1.03] transition-all duration-300 shadow-lg hover:shadow-indigo-900/30">
             <div class="text-5xl mb-5">🔔</div>
             <h3 class="text-xl font-bold mb-3">Smart Reminders</h3>
@@ -103,7 +216,9 @@ $dotenv->load();
             <div class="card-body p-10 md:p-12">
               <h2 class="text-3xl font-bold text-center mb-10 text-indigo-300">Welcome back</h2>
 
-              <form class="space-y-6" method="POST" action="/login">
+              <form class="space-y-6" method="POST" action="">
+                <input type="hidden" name="action" value="login">
+
                 <div>
                   <label class="label">
                     <span class="label-text text-gray-300 font-medium">Email</span>
@@ -145,12 +260,14 @@ $dotenv->load();
             <div class="card-body p-10 md:p-12">
               <h2 class="text-3xl font-bold text-center mb-10 text-indigo-300">Create your account</h2>
 
-              <form class="space-y-6" method="POST" action="/register">
+              <form class="space-y-6" method="POST" action="">
+                <input type="hidden" name="action" value="register">
+
                 <div>
                   <label class="label">
-                    <span class="label-text text-gray-300 font-medium">Full Name</span>
+                    <span class="label-text text-gray-300 font-medium">Username</span>
                   </label>
-                  <input type="text" name="name" class="input input-bordered w-full bg-gray-900/70 border-gray-600 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/50" placeholder="Lesedi Nkosi" required />
+                  <input type="text" name="name" class="input input-bordered w-full bg-gray-900/70 border-gray-600 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/50" placeholder="user123" required />
                 </div>
 
                 <div>
@@ -197,8 +314,24 @@ $dotenv->load();
 
   </div>
 
-  <!-- script -->
+  <!-- JavaScript -->
   <script src="assets/js/index.js" defer></script>
+
+  <!-- Show loading screen and redirect after successful login -->
+  <?php if (isset($_SESSION['success']) && strpos($_SESSION['success'], 'Welcome back') === 0): ?>
+    <script>
+      document.addEventListener('DOMContentLoaded', function() {
+        // Show full-screen loading
+        const overlay = document.getElementById('loading-overlay');
+        overlay.classList.remove('hidden');
+
+        // Wait 3 seconds, then redirect
+        setTimeout(() => {
+          window.location.href = '/dashboard.php';
+        }, 3000);
+      });
+    </script>
+  <?php endif; ?>
 
 </body>
 </html>
