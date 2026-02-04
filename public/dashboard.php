@@ -10,9 +10,8 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 require_once __DIR__ . '/../vendor/autoload.php';
-
 $dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/..');
-$dotenv->load();
+$dotenv->load();require_once __DIR__ . '/../vendor/autoload.php';
 
 require_once __DIR__ . '/../src/Core/Database.php';
 
@@ -21,7 +20,6 @@ use App\Core\Database;
 $pdo = Database::getConnection();
 
 $username = $_SESSION['username'] ?? 'User';
-// Convert to title case
 $display_name = ucwords(strtolower($username));
 
 // Handle new task submission
@@ -64,6 +62,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
     }
 }
+
+// Fetch user's tasks (sorted by created_at DESC)
+try {
+    $stmt = $pdo->prepare("
+        SELECT * FROM tasks 
+        WHERE user_id = ? 
+        ORDER BY created_at DESC
+    ");
+    $stmt->execute([$_SESSION['user_id']]);
+    $tasks = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    $task_errors[] = "Failed to load tasks: " . $e->getMessage();
+    $tasks = [];
+}
 ?>
 
 <!DOCTYPE html>
@@ -98,7 +110,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
       <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-indigo-600">
         ToDo
       </h1>
-
       <div class="flex items-center gap-6">
         <div class="dropdown dropdown-end">
           <label tabindex="0" class="btn btn-ghost btn-circle avatar">
@@ -135,7 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
       </button>
     </div>
 
-    <!-- Task Messages -->
+    <!-- Messages -->
     <?php if (!empty($task_errors)): ?>
       <div class="alert alert-error mb-8">
         <ul class="list-disc pl-5">
@@ -152,15 +163,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
       </div>
     <?php endif; ?>
 
-    <!-- Tasks Placeholder / Future List -->
-    <div class="card bg-gray-800/50 border border-gray-700 backdrop-blur-md p-8 rounded-2xl">
-      <h3 class="text-2xl font-bold mb-6">Your Tasks</h3>
-      <div class="text-center py-12 text-gray-400">
-        <p class="text-xl mb-4">No tasks yet — add your first one!</p>
-        <button class="btn btn-outline btn-lg" onclick="document.getElementById('add-task-modal').showModal()">
-          Create Task
-        </button>
-      </div>
+    <!-- Tasks List -->
+    <div class="space-y-6">
+      <h3 class="text-3xl font-bold mb-6">Your Tasks</h3>
+
+      <?php if (empty($tasks)): ?>
+        <div class="card bg-gray-800/50 border border-gray-700 backdrop-blur-md p-12 rounded-2xl text-center">
+          <p class="text-2xl text-gray-400 mb-8">No tasks yet — add your first one!</p>
+          <button class="btn btn-outline btn-lg" onclick="document.getElementById('add-task-modal').showModal()">
+            Create Task
+          </button>
+        </div>
+      <?php else: ?>
+        <div class="space-y-5">
+          <?php foreach ($tasks as $task): ?>
+            <div class="card bg-gray-800/70 border border-gray-700 backdrop-blur-md rounded-2xl overflow-hidden hover:border-indigo-500/50 transition-all duration-300">
+              <div class="card-body p-6 md:p-8">
+                <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-6">
+                  <div class="flex-1">
+                    <h4 class="text-2xl font-bold mb-3"><?= htmlspecialchars($task['title']) ?></h4>
+
+                    <?php if (!empty($task['description'])): ?>
+                      <p class="text-gray-300 mb-5 line-clamp-4">
+                        <?= htmlspecialchars($task['description']) ?>
+                      </p>
+                    <?php endif; ?>
+
+                    <div class="flex flex-wrap gap-3">
+                      <?php if (!empty($task['due_date'])): ?>
+                        <span class="badge badge-outline <?= strtotime($task['due_date']) < time() ? 'badge-error' : 'badge-warning' ?>">
+                          Due: <?= htmlspecialchars($task['due_date']) ?>
+                        </span>
+                      <?php endif; ?>
+
+                      <span class="badge badge-outline 
+                            <?= $task['priority'] === 'high' ? 'badge-error' : ($task['priority'] === 'medium' ? 'badge-warning' : 'badge-success') ?>">
+                            <?= ucfirst($task['priority']) ?>
+                      </span>
+
+                      <span class="badge badge-outline 
+                            <?= $task['status'] === 'completed' ? 'badge-success' : ($task['status'] === 'in_progress' ? 'badge-info' : 'badge-neutral') ?>">
+                            <?= ucfirst(str_replace('_', ' ', $task['status'])) ?>
+                      </span>
+                    </div>
+                  </div>
+
+                  <!-- 3-dot menu for actions -->
+                  <div class="dropdown dropdown-end">
+                    <label tabindex="0" class="btn btn-ghost btn-sm">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
+                      </svg>
+                    </label>
+                    <ul tabindex="0" class="dropdown-content menu p-2 shadow-xl bg-gray-800 rounded-box w-52">
+                      <li><a class="text-info">Edit</a></li>
+                      <li><a class="text-error">Delete</a></li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
     </div>
 
   </main>
@@ -234,7 +299,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
   <!-- Footer -->
   <footer class="mt-20 pb-12 text-center text-sm text-gray-500 border-t border-gray-800 pt-8">
-    © <?= date('Y') ?> ToDo • Built with focus in Pretoria
+    © <?= date('Y') ?> ToDo • Built with focus
   </footer>
 
 </body>

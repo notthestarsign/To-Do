@@ -309,7 +309,7 @@ if (isset($_SESSION['user_id'])) {
 
     <!-- Footer -->
     <footer class="mt-24 pb-12 text-center text-sm text-gray-500">
-      © <?= date('Y') ?> ToDo • Built with focus in Pretoria
+      © <?= date('Y') ?> ToDo • Built with focus
     </footer>
 
   </div>
